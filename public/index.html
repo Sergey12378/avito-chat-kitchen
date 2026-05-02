@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🧠 Нейронная карта бизнеса | Chat</title>
+    <style>
+        /* === БАЗОВЫЕ СТИЛИ === */
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e 50%, #0f3460);
+            min-height: 100vh; color: #fff; overflow: hidden;
+        }
+
+        /* === ХЕДЕР === */
+        .header {
+            padding: 12px 20px; background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255,255,255,0.2);
+            display: flex; justify-content: space-between; align-items: center; z-index: 50;
+            position: relative;
+        }
+        .header h1 { font-size: 1.2rem; }
+        .header p { color: #aaa; font-size: 0.8rem; }
+
+        /* === РАБОЧАЯ ОБЛАСТЬ === */
+        .canvas-container {
+            position: relative; width: 100%; height: calc(100vh - 55px); overflow: hidden;
+        }
+        svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+
+        /* === УЗЛЫ (НЕЙРОННАЯ КАРТА) === */
+        .node {
+            position: absolute; display: flex; flex-direction: column; align-items: center;
+            z-index: 10; padding: 10px; border-radius: 14px;
+            background: rgba(255,255,255,0.12); backdrop-filter: blur(12px);
+            border: 2px solid transparent; max-width: 160px; text-align: center;
+            cursor: grab; transition: box-shadow 0.2s, border-color 0.2s;
+        }
+        .node:active { cursor: grabbing; }
+        .node:hover { border-color: #00d4aa; box-shadow: 0 0 20px rgba(0,212,170,0.3); }
+        .node.central { background: linear-gradient(135deg, #00d4aa, #0099ff); border: none; box-shadow: 0 0 30px rgba(0,212,170,0.5); }
+        .node.central:hover { box-shadow: 0 0 50px rgba(0,212,170,0.7); }
+        
+        .logo {
+            width: 60px; height: 60px; border-radius: 14px; margin-bottom: 6px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.4rem; background: rgba(255,255,255,0.2); overflow: hidden;
+        }
+        .logo img { width: 100%; height: 100%; object-fit: contain; }
+        .node.central .logo { background: #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+        .node.central .logo img { background: transparent; }
+        .node-label { font-size: 0.8rem; font-weight: 600; }
+        .node-sublabel { font-size: 0.65rem; color: #aaa; margin-top: 2px; }
+
+        /* === ЧАТ ПАНЕЛЬ === */
+        .chat-panel {
+            position: fixed; right: -420px; top: 0; width: 420px; height: 100vh;
+            background: rgba(20, 20, 35, 0.98); border-left: 2px solid #00d4aa;
+            z-index: 100; transition: right 0.3s ease;
+            display: flex; flex-direction: column;
+            box-shadow: -5px 0 30px rgba(0,0,0,0.5);
+        }
+        .chat-panel.open { right: 0; }
+        
+        .chat-header {
+            padding: 15px; background: linear-gradient(135deg, #00d4aa, #0099ff);
+            color: #000; font-weight: bold; display: flex; justify-content: space-between;
+        }
+        .chat-header .close-btn {
+            background: rgba(0,0,0,0.2); border: none; color: #000;
+            width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+        }
+
+        .chat-messages { flex: 1; overflow-y: auto; padding: 15px; }
+        .message {
+            margin-bottom: 15px; padding: 12px;
+            background: rgba(255,255,255,0.08); border-radius: 12px;
+            border-left: 3px solid #00d4aa; animation: fadeIn 0.3s;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+        .msg-header { font-size: 0.75rem; color: #888; margin-bottom: 5px; display: flex; justify-content: space-between; }
+        .msg-platform { background: rgba(0,212,170,0.2); color: #00d4aa; padding: 2px 6px; border-radius: 4px; }
+        .msg-text { font-size: 0.9rem; line-height: 1.4; color: #eee; }
+        
+        .chat-input-area { padding: 15px; border-top: 1px solid #333; background: rgba(0,0,0,0.3); }
+        .chat-input-area textarea {
+            width: 100%; padding: 10px; border-radius: 8px; border: none;
+            background: rgba(255,255,255,0.1); color: #fff; resize: none; margin-bottom: 10px;
+        }
+        .btn-send {
+            width: 100%; padding: 10px; border: none; border-radius: 8px;
+            background: linear-gradient(135deg, #00d4aa, #0099ff); color: #000;
+            font-weight: bold; cursor: pointer;
+        }
+        .btn-send:hover { opacity: 0.9; }
+
+        /* === КНОПКА ОТКРЫТИЯ ЧАТА === */
+        .chat-toggle {
+            position: fixed; right: 20px; bottom: 20px;
+            width: 60px; height: 60px; border-radius: 50%;
+            background: linear-gradient(135deg, #00d4aa, #0099ff);
+            border: none; font-size: 24px; cursor: pointer; z-index: 90;
+            box-shadow: 0 4px 20px rgba(0,212,170,0.4);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .badge {
+            position: absolute; top: -5px; right: -5px; background: #ff4444;
+            color: white; width: 22px; height: 22px; border-radius: 50%;
+            font-size: 12px; display: none; align-items: center; justify-content: center;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>🧠 Нейронная карта бизнеса</h1>
+        <p>Chat System v1.0</p>
+    </div>
+</div>
+
+<div class="canvas-container" id="canvas">
+    <svg id="lines"></svg>
+    
+    <!-- УЗЛЫ -->
+    <div class="node central" id="central" style="left:50%; top:50%; transform:translate(-50%,-50%);">
+        <div class="logo">KC</div>
+        <div class="node-label">Kitchen Calc</div>
+        <div class="node-sublabel">Ядро системы</div>
+    </div>
+
+    <div class="node" id="avito" style="left:20%; top:30%;">
+        <div class="logo" style="color:#0099ff; font-weight:bold;">A</div>
+        <div class="node-label">Avito</div>
+        <div class="node-sublabel">Входящие</div>
+    </div>
+
+    <div class="node" id="vk" style="left:80%; top:30%;">
+        <div class="logo" style="color:#0077FF; font-weight:bold;">VK</div>
+        <div class="node-label">ВКонтакте</div>
+        <div class="node-sublabel">Сообщество</div>
+    </div>
+
+    <div class="node" id="beget" style="left:50%; top:80%; transform:translateX(-50%);">
+        <div class="logo" style="color:#4ade80; font-weight:bold;">B</div>
+        <div class="node-label">Beget</div>
+        <div class="node-sublabel">Сервер</div>
+    </div>
+</div>
+
+<!-- КНОПКА ЧАТА -->
+<button class="chat-toggle" onclick="toggleChat()">
+    💬 <span class="badge" id="badge">0</span>
+</button>
+
+<!-- ПАНЕЛЬ ЧАТА -->
+<div class="chat-panel" id="chatPanel">
+    <div class="chat-header">
+        <span>Входящие сообщения</span>
+        <button class="close-btn" onclick="toggleChat()">✕</button>
+    </div>
+    <div class="chat-messages" id="msgList">
+        <div style="text-align:center; color:#666; padding-top:50px;">
+            Загрузка сообщений...
+        </div>
+    </div>
+    <div class="chat-input-area">
+        <textarea placeholder="Введите ответ..." rows="3"></textarea>
+        <button class="btn-send" onclick="alert('Функция отправки в разработке!')">Отправить</button>
+    </div>
+</div>
+
+<script>
+    // 1. ОТРИСОВКА ЛИНИЙ
+    function drawLines() {
+        const svg = document.getElementById('lines');
+        const canvas = document.getElementById('canvas');
+        svg.innerHTML = '';
+        
+        const nodes = [
+            {from: 'avito', to: 'central', color: '#0099ff'},
+            {from: 'vk', to: 'central', color: '#0077FF'},
+            {from: 'central', to: 'beget', color: '#4ade80'}
+        ];
+
+        nodes.forEach(n => {
+            const n1 = document.getElementById(n.from);
+            const n2 = document.getElementById(n.to);
+            if(!n1 || !n2) return;
+            
+            const r1 = n1.getBoundingClientRect();
+            const r2 = n2.getBoundingClientRect();
+            const cr = canvas.getBoundingClientRect();
+
+            const x1 = r1.left + r1.width/2 - cr.left;
+            const y1 = r1.top + r1.height/2 - cr.top;
+            const x2 = r2.left + r2.width/2 - cr.left;
+            const y2 = r2.top + r2.height/2 - cr.top;
+
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+            line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+            line.setAttribute('stroke', n.color);
+            line.setAttribute('stroke-width', 2);
+            line.setAttribute('stroke-opacity', 0.5);
+            svg.appendChild(line);
+        });
+    }
+    
+    // Перерисовка при ресайзе
+    window.addEventListener('resize', drawLines);
+    setTimeout(drawLines, 100);
+
+    // 2. ПЕРЕТАСКИВАНИЕ УЗЛОВ
+    let draggedNode = null;
+    document.querySelectorAll('.node').forEach(node => {
+        node.addEventListener('mousedown', e => {
+            draggedNode = node;
+            node.style.zIndex = 100;
+            node.style.cursor = 'grabbing';
+        });
+    });
+
+    document.addEventListener('mousemove', e => {
+        if (!draggedNode) return;
+        const canvas = document.getElementById('canvas');
+        const rect = canvas.getBoundingClientRect();
+        
+        let x = ((e.clientX - rect.left) / rect.width) * 100;
+        let y = ((e.clientY - rect.top) / rect.height) * 100;
+        
+        x = Math.max(5, Math.min(95, x));
+        y = Math.max(5, Math.min(95, y));
+        
+        draggedNode.style.left = x + '%';
+        draggedNode.style.top = y + '%';
+        draggedNode.style.transform = 'translate(-50%, -50%)';
+        
+        drawLines(); // Линии следуют за узлом
+    });
+
+    document.addEventListener('mouseup', () => {
+        if (draggedNode) {
+            draggedNode.style.zIndex = 10;
+            draggedNode.style.cursor = 'grab';
+            draggedNode = null;
+        }
+    });
+
+    // 3. ЧАТ И WEBSOCKET
+    const chatPanel = document.getElementById('chatPanel');
+    const msgList = document.getElementById('msgList');
+    const badge = document.getElementById('badge');
+    let unread = 0;
+    let ws;
+
+    function toggleChat() {
+        chatPanel.classList.toggle('open');
+        if (chatPanel.classList.contains('open')) {
+            unread = 0;
+            badge.style.display = 'none';
+        }
+    }
+
+    function addMessage(text, from, platform) {
+        if (msgList.children[0] && msgList.children[0].innerText.includes('Загрузка')) {
+            msgList.innerHTML = '';
+        }
+
+        const div = document.createElement('div');
+        div.className = 'message';
+        div.innerHTML = `
+            <div class="msg-header">
+                <span class="msg-platform">${platform === 'avito' ? 'Avito' : platform}</span>
+                <span>${from}</span>
+            </div>
+            <div class="msg-text">${text}</div>
+        `;
+        msgList.prepend(div); // Новые сверху
+
+        // Уведомление
+        if (!chatPanel.classList.contains('open')) {
+            unread++;
+            badge.textContent = unread;
+            badge.style.display = 'flex';
+        }
+    }
+
+    // ПОДКЛЮЧЕНИЕ К СЕРВЕРУ
+    // ВНИМАНИЕ: Если тестируете локально, замените wss на ws://localhost:3000
+    function connect() {
+        // Для продакшена на Beget:
+        const wsUrl = 'wss://' + window.location.host; 
+        
+        // Если открываете файл просто в браузере (file://), замените на:
+        // const wsUrl = 'ws://localhost:3000';
+
+        try {
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = () => console.log('✅ Подключено к серверу чата');
+            
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === 'new_message') {
+                    const m = data.payload;
+                    addMessage(m.text, m.clientName, m.platform);
+                }
+            };
+
+            ws.onclose = () => setTimeout(connect, 3000); // Переподключение
+        } catch(e) {
+            console.log('⏳ Ожидание сервера...');
+            setTimeout(connect, 3000);
+        }
+    }
+
+    connect();
+</script>
+
+</body>
+</html>
